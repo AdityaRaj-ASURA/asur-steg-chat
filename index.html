@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ASUR v1.0 - Digital Steganography Web Toolkit</title>
+    <style>
+        body {
+            background-color: #0a0a0a;
+            color: #00ff88;
+            font-family: 'Consolas', 'Courier New', monospace;
+            padding: 20px;
+            margin: 0;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background-color: #111;
+            border: 1px solid #00ff88;
+            border-radius: 8px;
+            padding: 25px;
+            box-shadow: 0 0 15px rgba(0, 255, 136, 0.2);
+        }
+        h1 {
+            text-align: center;
+            color: #00ff88;
+            border-bottom: 2px dashed #00ff88;
+            padding-bottom: 10px;
+            margin-top: 0;
+        }
+        .fieldset {
+            border: 1px solid #00ff88;
+            border-radius: 4px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+        .fieldset legend {
+            color: #0ff;
+            padding: 0 10px;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #0ff;
+        }
+        input[type="file"], input[type="text"], input[type="password"], textarea {
+            width: 100%;
+            padding: 8px;
+            background-color: #050510;
+            border: 1px solid #0f0;
+            color: #0f0;
+            font-family: inherit;
+            box-sizing: border-box;
+            border-radius: 4px;
+        }
+        textarea {
+            height: 120px;
+            resize: vertical;
+        }
+        input[type="file"] {
+            color: #00ff88;
+            padding: 5px;
+        }
+        .actions {
+            display: flex;
+            gap: 15px;
+        }
+        button {
+            flex: 1;
+            background-color: #1a1a3e;
+            color: #0ff;
+            border: 1px solid #00ff88;
+            padding: 12px;
+            font-size: 11pt;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: all 0.3s ease;
+        }
+        button:hover {
+            background-color: #0ff;
+            color: #000;
+            box-shadow: 0 0 10px #0ff;
+        }
+        button:active {
+            background-color: #00aa55;
+        }
+        #preview {
+            max-width: 100%;
+            max-height: 200px;
+            margin-top: 10px;
+            display: none;
+            border: 1px solid #333;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>╔══════════════════════════════════════════╗<br>║       ASUR v1.0 - Web Stego Factory      ║<br>╚══════════════════════════════════════════╝</h1>
+    
+    <div class="fieldset">
+        <div class="legend" style="color:#0ff; font-weight:bold; margin-bottom:10px;">[ File Selection Vectors ]</div>
+        <div class="form-group">
+            <label for="imageLoader">Select Target Image (PNG recommended):</label>
+            <input type="file" id="imageLoader" accept="image/*">
+            <img id="preview" alt="Image Preview">
+        </div>
+    </div>
+
+    <div class="fieldset">
+        <div class="legend" style="color:#0ff; font-weight:bold; margin-bottom:10px;">[ Payload Configuration ]</div>
+        <div class="form-group">
+            <label for="secretMessage">Message Data to Embed / Extracted Result:</label>
+            <textarea id="secretMessage" placeholder="Enter the structural text payload here or click extract..."></textarea>
+        </div>
+        <div class="form-group">
+            <label for="passwordKey">Operational Password (Optional):</label>
+            <input type="password" id="passwordKey" placeholder="Enter validation gate token...">
+        </div>
+    </div>
+
+    <div class="actions">
+        <button id="btnEmbed">⚡ Embed Data (Hide)</button>
+        <button id="btnExtract">🔍 Extract Data (Read)</button>
+    </div>
+</div>
+
+<canvas id="canvas" style="display:none;"></canvas>
+
+<script>
+    const imageLoader = document.getElementById('imageLoader');
+    const preview = document.getElementById('preview');
+    const secretMessage = document.getElementById('secretMessage');
+    const passwordKey = document.getElementById('passwordKey');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    // Handle Image Previewing
+    imageLoader.addEventListener('change', function(e) {
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            preview.src = event.target.result;
+            preview.style.display = 'block';
+        }
+        if(e.target.files[0]) {
+            reader.readAsDataURL(e.target.files[0]);
+        }
+    });
+
+    // --- EMBEDDING ENGINE ---
+    document.getElementById('btnEmbed').addEventListener('click', function() {
+        if (!imageLoader.files[0]) {
+            alert("Execution Error: Please provide a valid source cover image file.");
+            return;
+        }
+        if (!secretMessage.value) {
+            alert("Execution Error: Payload data cannot be empty.");
+            return;
+        }
+
+        const img = new Image();
+        img.src = preview.src;
+        img.onload = function() {
+            canvas.width = img.width;
+            canvas.height = img.height;
+            ctx.drawImage(img, 0, 0);
+
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const data = imgData.data;
+
+            // Generate Payload Signature Array
+            const signature = "[ASUR]";
+            const pass = passwordKey.value;
+            const finalPayload = pass ? `${signature}${pass}:${secretMessage.value}` : `${signature}:${secretMessage.value}`;
+
+            // Convert raw payload to binary sequence
+            let binaryData = "";
+            for (let i = 0; i < finalPayload.length; i++) {
+                let bin = finalPayload.charCodeAt(i).toString(2);
+                binaryData += "0".repeat(8 - bin.length) + bin;
+            }
+            binaryData += "1111111111111110"; // Custom End-of-Stream Marker
+
+            if (binaryData.length > (data.length * 3) / 4) {
+                alert("Buffer Overflow: Message is too large for the selected vector matrix.");
+                return;
+            }
+
+            // LSB Bit Injection Overlays
+            let dataIndex = 0;
+            for (let i = 0; i < data.length; i += 4) {
+                for (let j = 0; j < 3; j++) { // Loop via R, G, B components
+                    if (dataIndex < binaryData.length) {
+                        // Wipe LSB bit and overlay with data bit
+                        data[i + j] = (data[i + j] & ~1) | parseInt(binaryData[dataIndex]);
+                        dataIndex++;
+                    }
+                }
+            }
+
+            ctx.putImageData(imgData, 0, 0);
+            
+            // Trigger Automatic Download Dialog for Client
+            const link = document.createElement('a');
+            link.download = 'asur_encoded.png';
+            link.href = canvas.toDataURL("image/png");
+            link.click();
+            alert("Success: Data embedded. Download triggered successfully.");
+        };
+    });
+
+    // --- EXTRACTION ENGINE ---
+    document.getElementById('btnExtract').addEventListener('click', function() {
+        if (!imageLoader.files[0]) {
+            alert("Execution Error: Please select the target encoded image vector.");
+            return;
+        }
+
+        const img = new Image();
+        img.src = preview.src;
+        img.onload = function() {
+            canvas.width = img.width;
+            canvas.height = img.height;
+            ctx.drawImage(img, 0, 0);
+
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const data = imgData.data;
+
+            let binaryBits = "";
+            for (let i = 0; i < data.length; i += 4) {
+                for (let j = 0; j < 3; j++) {
+                    binaryBits += (data[i + j] & 1).toString();
+                }
+            }
+
+            // Group bit data arrays to text characters
+            let decodedString = "";
+            for (let i = 0; i < binaryBits.length; i += 8) {
+                let byte = binaryBits.substr(i, 8);
+                if (byte.length === 8) {
+                    let charCode = parseInt(byte, 2);
+                    decodedString += String.fromCharCode(charCode);
+                }
+                
+                // Track Dynamic Stream Terminator Check
+                if (decodedString.endsWith("\u00ff\u00fe") || decodedString.includes("[ASUR]") && decodedString.length > 5000) {
+                    break;
+                }
+            }
+
+            // Clean string array structures
+            const termIndex = decodedString.indexOf("\u00ff\u00fe");
+            if (termIndex !== -1) {
+                decodedString = decodedString.substring(0, termIndex);
+            }
+
+            if (!decodedString.startsWith("[ASUR]")) {
+                alert("Extraction Error: No standard ASUR cryptographic signature found in the target binary arrays.");
+                return;
+            }
+
+            let cleanData = decodedString.replace("[ASUR]", "");
+            const splitIndex = cleanData.indexOf(":");
+            
+            if (splitIndex !== -1) {
+                const expectedPass = cleanData.substring(0, splitIndex);
+                const extractedMsg = cleanData.substring(splitIndex + 1);
+
+                if (expectedPass) { // Password Verification Block
+                    const userPass = passwordKey.value;
+                    if (userPass !== expectedPass) {
+                        alert("Access Denied: Invalid configuration password. Decryption keys dropped.");
+                        return;
+                    }
+                }
+
+                secretMessage.value = extractedMsg;
+                alert("Success: Secret text extracted successfully.");
+            }
+        };
+    });
+</script>
+
+</body>
+</html>
